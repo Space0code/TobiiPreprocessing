@@ -114,6 +114,6 @@ def get_dfs(source_dir, sep="\t", tobii_dir_name=None, search_for_signal_start=T
         # recursively check the subdirectories
         for dir in dirs:
             if tobii_dir_name is None or dir == tobii_dir_name:
-                dfs.update(get_dfs(os.path.join(root, dir), tobii_dir_name))
+                dfs.update(get_dfs(os.path.join(root, dir), sep=sep, tobii_dir_name=tobii_dir_name, search_for_signal_start=search_for_signal_start))
 
     return dfs

@@ -1,5 +1,24 @@
 # TobiiPreprocessing
 
+## Quick start: raw Tobii recordings to features
+
+```bash
+pip install -r requirements.txt
+python compute_features.py data/raw --out features_out                 # 3 s windows, 25 % overlap
+python compute_features.py my_recordings/ --out out --window 5 --overlap 0.5
+python compute_features.py my_recordings/ --out out --segments segments.csv   # own windows/tasks
+```
+
+Input: Tobii Pro Spark exports, `.tsv` (header block until the `TimeStamp` line, time in ms) or `.csv`
+(`timestamp` in s or ms, auto-detected), with `GazePointX/Y`, `ValidityLeft/Right`, `PupilSizeLeft/Right` and an
+optional `Label`. Output: `subject_features.csv` (one row per recording), `window_features.csv` (one row per window, about
+490 columns incl. `*_subj_global` and `*_subj_rel`), `task_features.csv` (with `--segments`) and `processed/` signals with
+`Blink_bool`, `Fixation_bool`, `Saccade_bool`. A segmentation CSV has columns `Filename` (`<recording>.csv`), `Subject`,
+`Label`, `Start_i`, `End_i` (row indices). The example data (2 recordings, about 1 h each) takes about 1.5 min.
+
+The code matches the pipeline used in the Trust-ME cognitive-load papers (`scripts_large/preprocessing_pipeline_faster.py`),
+with one fix (December 2026): window-level fixation features counted every fixation once per sample.
+
 ## Eye-Tracking Data Preprocessing Pipeline
 This preprocessing was designed for raw CSV-format data obtained with Tobii Pro Spark. It is used in pipelines developed under the [Trust-ME](https://dis.ijs.si/trust-me/) project.
 
@@ -48,7 +67,7 @@ Using filtering.py with `deal_with_gaze_outliers()`:
 
 **Pupil Data Smoothing:**
 - Applies stronger Savitzky-Golay filter (window=25, polynomial order=3) to pupil size data
-- Note: There was a bug in the code where smoothed right pupil data overwrites left pupil data
+- (An older version overwrote the left pupil with the smoothed right pupil; fixed in `smooth_pupil_sizes`.)
 
 ### 5. **Eye Movement Event Detection**
 

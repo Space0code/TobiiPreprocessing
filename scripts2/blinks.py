@@ -113,11 +113,28 @@ def getBlinksVectorized(df, min_duration=90, max_duration=300):
     
     valid_blinks = []
     for start_pos, end_pos in zip(starts, ends):
-        if start_pos >= 0 and end_pos < len(df):
+        # start_pos is the position of the last valid frame before the blink
+        # end_pos is the position of the last invalid frame of the blink
+        # We need the next valid frame after end_pos to get the end time
+        if start_pos >= 0 and end_pos < len(df) - 1:
             start_label = original_labels[start_pos]
-            end_label = original_labels[end_pos]
+            # Find next valid position after end_pos
+            next_valid_pos = end_pos + 1
+            invalid_set = set(invalid_positions)
+            while next_valid_pos < len(df) and next_valid_pos in invalid_set:
+                next_valid_pos += 1
+                
+            if next_valid_pos >= len(df):
+                continue
+                
+            end_label = original_labels[next_valid_pos]
             start_time = df.loc[start_label, "TimeStamp"]
             end_time = df.loc[end_label, "TimeStamp"]
+            
+            # Skip if timestamps are NaN
+            if pd.isna(start_time) or pd.isna(end_time):
+                continue
+                
             duration = end_time - start_time
             if min_duration <= duration <= max_duration:
                 valid_blinks.append((start_time, end_time))
@@ -163,9 +180,19 @@ def getBlinkFeatures(blinks, start_time, end_time):
     # window duration in seconds
     window_duration = end_time - start_time
 
+    # Handle case with no blinks
+    if len(blink_durations) == 0:
+        return {
+            "Blink_count": 0,
+            "Blink_frequency": 0,
+            "Blink_duration_sum": 0,
+            "Blink_duration_mean": np.nan,
+            "Blink_duration_std": np.nan,
+        }
+
     return {
-        "Blink_count": len(blinks),
-        "Blink_frequency": len(blinks) / window_duration,
+        "Blink_count": len(blink_durations),
+        "Blink_frequency": len(blink_durations) / window_duration,
         "Blink_duration_sum": np.sum(blink_durations),
         "Blink_duration_mean": np.mean(blink_durations),
         "Blink_duration_std": np.std(blink_durations),

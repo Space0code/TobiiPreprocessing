@@ -410,12 +410,11 @@ def get_fixations_from_bools(df) -> dict:
     Returns: fixations (dict) - dict with features of fixations. We simply take out the features starting with "Fixation_" from the df and return them as a dict.
     """
 
-    fixations = {}
-    for col in df.columns:
-        if "Fixation_" in col:
-            fixations[col] = df[col].dropna().to_numpy()
-
-    return fixations
+    # Every sample of a fixation repeats its features: keep one row per fixation.
+    if "Fixation_StartTime" not in df.columns:
+        return {}
+    rows = df.dropna(subset=["Fixation_StartTime"]).drop_duplicates(subset=["Fixation_StartTime"])
+    return {col: rows[col].to_numpy() for col in df.columns if "Fixation_" in col and col != "Fixation_bool"}
 
 
 def calculate_saccades_from_idt_fixations(
@@ -605,6 +604,10 @@ def getSaccadeFeatures(saccades, start_time, end_time):
     velocities = []
     amplitudes = []
     for sac_start_time, sac_end_time, path in saccades:
+        # Skip saccades with empty or insufficient path data
+        if len(path) < 2:
+            continue
+            
         durations.append(sac_end_time - sac_start_time)
 
         x = [path[0][1], path[-1][1]]
@@ -616,25 +619,44 @@ def getSaccadeFeatures(saccades, start_time, end_time):
         d = getDistances(x, y)[0]
         amplitudes.append(d)
 
-    features["Saccade_mean_duration"] = np.mean(durations)
-    features["Saccade_std_duration"] = np.mean(durations)
-    features["Saccade_duration_range"] = np.max(durations) - np.min(durations)
-    features["Saccade_total_duration"] = np.sum(durations)
-    features["Saccade_kurtosis_duration"] = kurtosis(durations)
-    features["Saccade_skewness_duration"] = skew(durations)
+    # If no valid saccades, return NaN features
+    if len(durations) == 0:
+        features["Saccade_mean_duration"] = np.nan
+        features["Saccade_std_duration"] = np.nan
+        features["Saccade_duration_range"] = np.nan
+        features["Saccade_total_duration"] = 0
+        features["Saccade_kurtosis_duration"] = np.nan
+        features["Saccade_skewness_duration"] = np.nan
+        features["Saccade_mean_velocity"] = np.nan
+        features["Saccade_std_velocity"] = np.nan
+        features["Saccade_velocity_range"] = np.nan
+        features["Saccade_kurtosis_velocity"] = np.nan
+        features["Saccade_skewness_velocity"] = np.nan
+        features["Saccade_mean_amplitude"] = np.nan
+        features["Saccade_std_amplitude"] = np.nan
+        features["Saccade_amplitude_range"] = np.nan
+        features["Saccade_frequency"] = 0
+        features["Saccade_count"] = 0
+    else:
+        features["Saccade_mean_duration"] = np.mean(durations)
+        features["Saccade_std_duration"] = np.std(durations)
+        features["Saccade_duration_range"] = np.max(durations) - np.min(durations)
+        features["Saccade_total_duration"] = np.sum(durations)
+        features["Saccade_kurtosis_duration"] = kurtosis(durations)
+        features["Saccade_skewness_duration"] = skew(durations)
 
-    features["Saccade_mean_velocity"] = np.mean(velocities)
-    features["Saccade_std_velocity"] = np.std(velocities)
-    features["Saccade_velocity_range"] = np.max(velocities) - np.min(velocities)
-    features["Saccade_kurtosis_velocity"] = kurtosis(velocities)
-    features["Saccade_skewness_velocity"] = skew(velocities)
+        features["Saccade_mean_velocity"] = np.mean(velocities)
+        features["Saccade_std_velocity"] = np.std(velocities)
+        features["Saccade_velocity_range"] = np.max(velocities) - np.min(velocities)
+        features["Saccade_kurtosis_velocity"] = kurtosis(velocities)
+        features["Saccade_skewness_velocity"] = skew(velocities)
 
-    features["Saccade_mean_amplitude"] = np.mean(amplitudes)
-    features["Saccade_std_amplitude"] = np.std(amplitudes)
-    features["Saccade_amplitude_range"] = np.max(amplitudes) - np.min(amplitudes)
+        features["Saccade_mean_amplitude"] = np.mean(amplitudes)
+        features["Saccade_std_amplitude"] = np.std(amplitudes)
+        features["Saccade_amplitude_range"] = np.max(amplitudes) - np.min(amplitudes)
 
-    features["Saccade_frequency"] = len(saccades) / (end_time - start_time)
-    features["Saccade_count"] = len(saccades)
+        features["Saccade_frequency"] = len(durations) / (end_time - start_time)
+        features["Saccade_count"] = len(durations)
 
     return features
 
@@ -681,7 +703,7 @@ def getFixationFeatures(fixations, start_time, end_time):
         features[key + "_kurtosis"] = kurtosis(value)
         features[key + "_skewness"] = skew(value)
 
-    duration = fixations["Fixation_EndTime"][-1] - fixations["Fixation_StartTime"][0]
+    duration = end_time - start_time  # window length, as for blinks and saccades
     if duration == 0:
         return {}
     features["Fixation_frequency"] = len(fixations["Fixation_StartTime"]) / duration
